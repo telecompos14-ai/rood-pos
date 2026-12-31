@@ -92,7 +92,7 @@
 
       <form id="loginForm" class="space-y-4" novalidate>
         <div>
-          <label for="username" class="block text-sm font-semibold text-slate-200 mb-1.5">اسم المستخدم</label>
+          <label for="username" class="block text-sm font-semibold text-slate-200 mb-1.5">اسم المستخدم أو البريد الإلكتروني</label>
           <input
             id="username"
             type="text"
@@ -145,7 +145,7 @@
     </main>
   </section>
 
-  <!-- النظام الكامل (يظهر فقط بعد تسجيل الدخول) -->
+  <!-- النظام الكامل (يظهر فقط بعد تسجيل الدخول عبر Supabase Auth) -->
   <div id="appShell" class="hidden">
     <!-- الشريط العلوي -->
     <header class="bg-blue-700 text-white shadow-md sticky top-0 z-30">
@@ -558,10 +558,6 @@
 
   <script>
     const STORAGE_KEY = 'rood_pos_state_v3';
-    const ALLOWED_USER = 'ABUFAISAL';
-    const ALLOWED_PASS = '12345';
-    const SESSION_KEY = 'rood_pos_auth_user';
-
     const SUPABASE_URL = 'https://wmlkpafshwuhqsmvfaso.supabase.co';
     const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_PUBLIC_KEY';
     const sb = (SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_PUBLIC_KEY' && window.supabase)
@@ -616,11 +612,6 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
-    function verifyLoginCredentials(username, password) {
-      return String(username || '').trim().toUpperCase() === ALLOWED_USER
-        && String(password || '').trim() === ALLOWED_PASS;
-    }
-
     function setLoginError(message) {
       const statusMsg = document.getElementById('statusMsg');
       const errorBox = document.getElementById('loginErrorBox');
@@ -634,6 +625,13 @@
       const errorBox = document.getElementById('loginErrorBox');
       errorBox.textContent = '';
       errorBox.classList.add('hidden');
+    }
+
+    function resolveLoginEmail(rawInput) {
+      const clean = String(rawInput || '').trim();
+      if (clean.includes('@')) return clean;
+      if (clean.toUpperCase() === 'ABUFAISAL') return 'abufaisal@rood-pos.local';
+      return clean;
     }
 
     function updateLoginClock() {
@@ -679,13 +677,13 @@
       syncPurchaseSubcats();
     }
 
-    function showApp(username) {
+    function showApp(userLabelText) {
       const loginScreen = document.getElementById('loginScreen');
       const appShell = document.getElementById('appShell');
-      if (username) {
+      if (userLabelText) {
         loginScreen.classList.add('hidden');
         appShell.classList.remove('hidden');
-        document.getElementById('userLabel').textContent = `(${username})`;
+        document.getElementById('userLabel').textContent = `(${userLabelText})`;
         initAppOnce();
         switchTab('sales');
       } else {
@@ -695,46 +693,58 @@
       }
     }
 
-    function logoutSystem() {
-      localStorage.removeItem(SESSION_KEY);
-      sessionStorage.removeItem(SESSION_KEY);
-      document.getElementById('username').value = '';
+    async function initSupabaseAuth() {
+      if (!sb) {
+        setLoginError('أضف مفتاح Supabase anon العام لتفعيل الدخول');
+        showApp(null);
+        return;
+      }
+
+      const { data } = await sb.auth.getSession();
+      showApp(data.session?.user ? data.session.user.email : null);
+
+      sb.auth.onAuthStateChange((_event, session) => {
+        showApp(session?.user ? session.user.email : null);
+      });
+    }
+
+    async function logoutSystem() {
+      if (sb) await sb.auth.signOut();
       document.getElementById('password').value = '';
       clearLoginError();
       document.getElementById('statusMsg').textContent = '';
       showApp(null);
     }
 
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       clearLoginError();
-      const u = document.getElementById('username');
-      const p = document.getElementById('password');
-      const rememberMe = document.getElementById('rememberMe').checked;
+      const rawUser = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
       const loginBtn = document.getElementById('loginBtn');
       const statusMsg = document.getElementById('statusMsg');
+
+      if (!sb) {
+        setLoginError('مفتاح Supabase anon غير مضبوط');
+        return;
+      }
 
       loginBtn.disabled = true;
       statusMsg.className = 'font-medium text-sky-300';
       statusMsg.textContent = 'جارٍ التحقق...';
 
-      if (!verifyLoginCredentials(u.value, p.value)) {
+      const email = resolveLoginEmail(rawUser);
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+      if (error || !data.session) {
         setLoginError('خطأ في بيانات تسجيل الدخول');
         loginBtn.disabled = false;
-        p.focus();
-        p.select();
         return;
-      }
-
-      if (rememberMe) localStorage.setItem(SESSION_KEY, ALLOWED_USER);
-      else {
-        localStorage.removeItem(SESSION_KEY);
-        sessionStorage.setItem(SESSION_KEY, ALLOWED_USER);
       }
 
       statusMsg.className = 'font-medium text-emerald-400';
       statusMsg.textContent = 'تم الدخول بنجاح';
-      showApp(ALLOWED_USER);
+      showApp(data.session.user.email);
       loginBtn.disabled = false;
     });
 
@@ -1265,11 +1275,7 @@
       `).join('') : '<tr><td colspan="5" class="p-4 text-center text-slate-400">لا توجد تذاكر صيانة</td></tr>';
     }
 
-    // التحقق من الجلسة عند الفتح
-    const savedSession = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-    if (savedSession === ALLOWED_USER) {
-      showApp(ALLOWED_USER);
-    }
+    initSupabaseAuth();
   </script>
 </body>
 </html>
