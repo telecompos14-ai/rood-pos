@@ -559,8 +559,8 @@
   <script>
     const STORAGE_KEY = 'rood_pos_state_v3';
     const SUPABASE_URL = 'https://wmlkpafshwuhqsmvfaso.supabase.co';
-    const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_PUBLIC_KEY';
-    const sb = (SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_PUBLIC_KEY' && window.supabase)
+    const SUPABASE_ANON_KEY = 'sb_publishable_lXRkKalCcoHgDjrWl4IawQ_c2iuHHTF';
+    const sb = window.supabase
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
       : null;
 
@@ -695,7 +695,7 @@
 
     async function initSupabaseAuth() {
       if (!sb) {
-        setLoginError('أضف مفتاح Supabase anon العام لتفعيل الدخول');
+        setLoginError('تعذر تهيئة عميل Supabase');
         showApp(null);
         return;
       }
@@ -725,7 +725,7 @@
       const statusMsg = document.getElementById('statusMsg');
 
       if (!sb) {
-        setLoginError('مفتاح Supabase anon غير مضبوط');
+        setLoginError('تعذر تهيئة عميل Supabase');
         return;
       }
 
